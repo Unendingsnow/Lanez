@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#171522">
+<meta name="description" content="Officially published lane assignments for the Men's Textile bowling league.">
+<title>Lanez | Men's Textile lane finder</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/lanez.css">
+<script type="module" src="/lanez.mjs"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to assignments</a>
+<header class="top frame">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M10 30 17 10m2 20 5-20m4 20 3-20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3"/><circle cx="25" cy="27" r="6" fill="#171522" stroke="currentColor" stroke-width="1.5"/><circle cx="23" cy="25" r="1" fill="currentColor"/></svg></span><div><strong>Lanez</strong><small>Men’s Textile League</small></div></div>
+  <button id="install" class="ghost" type="button">Install app</button>
+</header>
+<main class="frame" id="main">
+  <section aria-labelledby="heading">
+    <div class="title-row"><div><div class="kicker"><span></span> League night</div><h1 id="heading">Find your lanes.</h1></div><button type="button" class="ghost refresh" id="refresh" aria-label="Refresh schedule" title="Refresh schedule"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2 6m2-12v6h-6"/></svg></button></div>
+    <div class="picker"><label for="team">Your team</label><div class="picker-controls"><div class="select-wrap"><select id="team" disabled><option>Loading teams…</option></select></div><button type="button" class="ghost share" id="share" hidden>Share team</button></div></div>
+    <div id="cards" class="cards" aria-live="polite"><div class="placeholder">Checking the official schedule…</div></div>
+    <p id="status" class="status" role="status"></p>
+  </section>
+  <section class="board" aria-labelledby="board-title">
+    <div class="board-header"><div><div class="kicker"><span></span> All teams</div><h2 id="board-title">League board</h2></div><span class="board-count" id="board-count"></span></div>
+    <div id="week-buttons" class="week-buttons" aria-label="League board date"></div>
+    <div id="matchups"><p class="empty">Matchups will appear here.</p></div>
+  </section>
+  <footer><span>Independent lane finder</span><a href="https://www.cardinalbeachbowl.com/leagues/mens-textile/">Official schedule</a></footer>
+</main>
+<dialog id="install-help"><form method="dialog"><div class="kicker">One tap from your home screen</div><h2>Install Lanez</h2><p id="install-steps"></p><button type="submit" class="ghost">Done</button></form></dialog>
+<dialog id="share-help"><form method="dialog"><h2>Share this team</h2><p>Copy this link to send the same team view.</p><input id="share-url" aria-label="Team link" readonly><button type="submit" class="ghost">Done</button></form></dialog>
+<noscript><div class="frame"><p>JavaScript is required for the lane finder. Open the <a href="https://www.cardinalbeachbowl.com/leagues/mens-textile/">official schedule</a> instead.</p></div></noscript>
+</body></html>
