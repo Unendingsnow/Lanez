@@ -59,8 +59,38 @@ export function parseSchedule(html, now=new Date()){
   }
   return [...byDate.values()].filter(Boolean).sort((a,b)=>a.iso.localeCompare(b.iso)).slice(0,2);
 }
+export function parseStandings(html, now=new Date()){
+  const panels=[...html.matchAll(/data-panel-id\s*=\s*["']standings["']/gi)];
+  if(panels.length!==1)return null;
+  const snapshot=html.slice(0,panels[0].index);
+  const dates=[...snapshot.matchAll(/<span\b[^>]*class=["']bs-week-date["'][^>]*>([\s\S]*?)<\/span>/gi)];
+  const date=dates.length===1?plain(dates[0][1]):'';
+  const iso=dateKey(date);
+  if(!iso||iso>localDay(now))return null;
+  const panel=html.slice(panels[0].index+panels[0][0].length).split(/data-panel-id\s*=\s*["']/i)[0];
+  const tables=[...panel.matchAll(/<table\b[^>]*class=["'][^"']*\bbs-standings-table\b[^"']*["'][^>]*>([\s\S]*?)<\/table>/gi)];
+  if(tables.length!==1)return null;
+  const body=tables[0][1].match(/<tbody\b[^>]*>([\s\S]*?)<\/tbody>/i)?.[1];
+  if(!body)return null;
+  const positions=new Set(),teams=new Set(),result=[];
+  const cell=(row,key)=>[...row.matchAll(/<td\b[^>]*class=["']bs-col-([a-z]+)["'][^>]*>([\s\S]*?)<\/td>/gi)].find(m=>m[1]===key)?.[2];
+  for(const row of body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)){
+    const pos=cell(row[1],'place'), num=cell(row[1],'num'), team=cell(row[1],'team');
+    if(pos===undefined||num===undefined||team===undefined)return null;
+    const literal=plain(pos), medal=pos.match(/aria-label=["']([123])(?:st|nd|rd)\s+place["']/i)?.[1];
+    const place=Number(/^[1-9]\d*$/.test(literal)?literal:literal===''?medal:NaN), id=Number(plain(num));
+    const link=team.match(/<a\b[^>]*class=["']bs-team-link["'][^>]*data-team=["'](\d+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    const name=plain(link?.[2]);
+    if(!Number.isSafeInteger(place)||place<1||place>12||!Number.isSafeInteger(id)||id<1||id>12||Number(link?.[1])!==id||!name||positions.has(place)||teams.has(id))return null;
+    positions.add(place);teams.add(id);result.push({id,place,name});
+  }
+  if(result.length!==12)return null;
+  return {date,iso,teams:result.sort((a,b)=>a.place-b.place)};
+}
+
 export async function getSchedule({fetcher=fetch, now=new Date()}={}){
   const upstream=await fetcher(SOURCE,{signal:AbortSignal.timeout(10000),headers:{Accept:'text/html'}});
   if(!upstream.ok)throw Error('Official site unavailable');
-  return {weeks:parseSchedule(await upstream.text(),now),checkedAt:now.toISOString()};
+  const html=await upstream.text();
+  return {weeks:parseSchedule(html,now),standings:parseStandings(html,now),checkedAt:now.toISOString()};
 }

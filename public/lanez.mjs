@@ -5,7 +5,7 @@ const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 let saved=null;
 try{saved=localStorage.getItem('lanez-team')}catch{}
 let selected=new URLSearchParams(location.search).get('team')??saved??'2';
-let weeks=[],board=0,prompt=null,checkedAt='';
+let weeks=[],board=0,prompt=null,checkedAt='',standings=null;
 const team=$('team'), cards=$('cards'), status=$('status'), refresh=$('refresh');
 const dateFormat=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
 function shortDate(week){return dateFormat.format(new Date(week.iso+'T12:00:00Z'))}
@@ -16,13 +16,22 @@ function setStatus(message,error=false,link=false){
 }
 function teamOptions(){
   const list=new Map();
+  if(Array.isArray(standings?.teams))for(const entry of standings.teams){if(Number.isSafeInteger(entry?.id)&&typeof entry.name==='string')list.set(entry.id,entry.name);}
   for(const w of weeks)for(const [_,a,an,b,bn] of w.games){if(!list.has(a))list.set(a,an);if(!list.has(b))list.set(b,bn);}
   team.replaceChildren(new Option('All teams','all'),...[...list].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,name])=>new Option('#'+id+' · '+name,String(id))));
   if(!list.has(Number(selected)))selected='all';
   team.value=selected;
   team.disabled=false;
 }
+function showPosition(){
+  const el=$('league-position');
+  if(!el)return;
+  const rank=Array.isArray(standings?.teams)?standings.teams.find(t=>t?.id===Number(selected)):null;
+  const valid=Number.isInteger(rank?.place)&&rank.place>=1&&rank.place<=12&&typeof standings?.date==='string';
+  el.hidden=!valid;el.textContent=valid?'League position: '+rank.place+' of 12 · Standings as of '+standings.date:'';
+}
 function render(){
+  showPosition();
   if(!weeks.length)return;
   $('share').hidden=selected==='all';
   const a=assignment(weeks[0],selected), b=assignment(weeks[1],selected);
@@ -55,7 +64,10 @@ function renderBoard(){
 }
 function noSchedule(unavailable){
   weeks=[]; board=0;
-  team.replaceChildren(new Option('No teams loaded','all'));team.disabled=true;$('share').hidden=true;
+  if(unavailable)standings=null;
+  if(standings?.teams?.length)teamOptions();
+  else{team.replaceChildren(new Option('No teams loaded','all'));team.disabled=true;}
+  showPosition();$('share').hidden=true;
   $('week-buttons').replaceChildren();$('board-count').textContent='';
   cards.innerHTML='<div class="placeholder"><strong>'+(unavailable?'Schedule unavailable':'No upcoming assignments posted')+'</strong><p>'+(unavailable?'We couldn’t check the official source. No old lanes are shown.':'Check the official schedule for announcements.')+'</p></div>';
   $('matchups').innerHTML='<p class="empty">No verified matchups to show.</p>';
@@ -70,7 +82,7 @@ async function load(){
     const p=await res.json();
     if(!Array.isArray(p.weeks))throw Error('Unexpected response');
     const previous=weeks[board]?.iso;
-    weeks=p.weeks;board=Math.max(0,weeks.findIndex(w=>w.iso===previous));checkedAt=p.checkedAt;
+    standings=p.standings??null;weeks=p.weeks;board=Math.max(0,weeks.findIndex(w=>w.iso===previous));checkedAt=p.checkedAt;
     if(weeks.length){teamOptions();render();setStatus('Official schedule · checked '+new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York',timeZoneName:'short'}).format(new Date(checkedAt)));}
     else{noSchedule(false);setStatus('No upcoming league dates were found.',false,true);}
   }catch{
