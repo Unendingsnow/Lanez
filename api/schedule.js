@@ -1,4 +1,4 @@
-import { getSchedule } from '../schedule.mjs';
+import { getSchedule,scheduleCacheControl } from '../schedule.mjs';
 export default async function handler(req,res){
   if(req.method!=='GET'){
     res.setHeader('Allow','GET');
@@ -6,7 +6,7 @@ export default async function handler(req,res){
   }
   try{
     const data=await getSchedule();
-    res.setHeader('Cache-Control','public, max-age=0, s-maxage=120, stale-while-revalidate=30');
+    res.setHeader('Cache-Control',scheduleCacheControl(req.url));
     return res.status(200).json(data);
   }catch{
     res.setHeader('Cache-Control','no-store');

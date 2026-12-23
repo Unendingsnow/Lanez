@@ -15,8 +15,8 @@ function dateKey(value){
   return day.toISOString().slice(0,10);
 }
 function plain(html=''){
-  const entities={amp:'&',apos:"'",quot:'"',nbsp:' ',lt:'<',gt:'>',ndash:'–',mdash:'—'};
-  return html.replace(/<[^>]*>/g,' ').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,(full,v)=>{
+  const entities={amp:'&',apos:"'",quot:'"',nbsp:' ',frac12:'½',lt:'<',gt:'>',ndash:'–',mdash:'—'};
+  return html.replace(/<[^>]*>/g,' ').replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi,(full,v)=>{
     if(v[0]!=='#')return entities[v.toLowerCase()]??full;
     const n=v[1].toLowerCase()==='x'?parseInt(v.slice(2),16):Number(v.slice(1));
     return n>0&&n<=0x10ffff?String.fromCodePoint(n):full;
@@ -59,6 +59,20 @@ export function parseSchedule(html, now=new Date()){
   }
   return [...byDate.values()].filter(Boolean).sort((a,b)=>a.iso.localeCompare(b.iso)).slice(0,2);
 }
+// Use the published rank as authority. The record and pin count are optional
+// supplemental fields; a malformed statistic never changes a verified place.
+function points(html){
+  const value=plain(html).replace(/\s+½$/,'½');
+  if(!/^(?:\d+(?:\.5|½)?|½)$/.test(value))return undefined;
+  const result=value==='½'?0.5:value.endsWith('½')?Number(value.slice(0,-1))+0.5:Number(value);
+  return Number.isSafeInteger(result*2)&&result>=0?result:undefined;
+}
+function pinCount(html){
+  const value=plain(html);
+  if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value))return undefined;
+  const result=Number(value.replaceAll(',',''));
+  return Number.isSafeInteger(result)&&result>=0?result:undefined;
+}
 export function parseStandings(html, now=new Date()){
   const panels=[...html.matchAll(/data-panel-id\s*=\s*["']standings["']/gi)];
   if(panels.length!==1)return null;
@@ -82,15 +96,28 @@ export function parseStandings(html, now=new Date()){
     const link=team.match(/<a\b[^>]*class=["']bs-team-link["'][^>]*data-team=["'](\d+)["'][^>]*>([\s\S]*?)<\/a>/i);
     const name=plain(link?.[2]);
     if(!Number.isSafeInteger(place)||place<1||place>12||!Number.isSafeInteger(id)||id<1||id>12||Number(link?.[1])!==id||!name||positions.has(place)||teams.has(id))return null;
-    positions.add(place);teams.add(id);result.push({id,place,name});
+    const stats={};
+    const won=points(cell(row[1],'won')),lost=points(cell(row[1],'lost')),pins=pinCount(cell(row[1],'pins'));
+    if(won!==undefined)stats.won=won;
+    if(lost!==undefined)stats.lost=lost;
+    if(pins!==undefined)stats.pins=pins;
+    positions.add(place);teams.add(id);result.push({id,place,name,...stats});
   }
   if(result.length!==12)return null;
   return {date,iso,teams:result.sort((a,b)=>a.place-b.place)};
 }
 
-export async function getSchedule({fetcher=fetch, now=new Date()}={}){
-  const upstream=await fetcher(SOURCE,{signal:AbortSignal.timeout(10000),headers:{Accept:'text/html'}});
+// Cache normal checks for a short period across clients. A manual refresh asks
+// for a new upstream check and must not be served a stale CDN response.
+export function scheduleCacheControl(requestUrl=''){
+  const manual=new URL(requestUrl||'/api/schedule','https://lanez.local').searchParams.has('refresh');
+  return manual?'no-store':'public, max-age=0, s-maxage=30, must-revalidate';
+}
+
+export async function getSchedule({fetcher=fetch, now}={}){
+  const upstream=await fetcher(SOURCE,{cache:'no-store',signal:AbortSignal.timeout(10000),headers:{Accept:'text/html','Cache-Control':'no-cache','Pragma':'no-cache'}});
   if(!upstream.ok)throw Error('Official site unavailable');
   const html=await upstream.text();
-  return {weeks:parseSchedule(html,now),standings:parseStandings(html,now),checkedAt:now.toISOString()};
+  const checked=now??new Date();
+  return {weeks:parseSchedule(html,checked),standings:parseStandings(html,checked),checkedAt:checked.toISOString()};
 }

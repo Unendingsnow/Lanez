@@ -5,7 +5,8 @@ const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 let saved=null;
 try{saved=localStorage.getItem('lanez-team')}catch{}
 let selected=new URLSearchParams(location.search).get('team')??saved??'2';
-let weeks=[],board=0,prompt=null,checkedAt='',standings=null;
+let weeks=[],board=0,prompt=null,checkedAt='',standings=null,lastAttempt=0,lastPayload='',loaded=false;
+const REFRESH_INTERVAL=30000;
 const team=$('team'), cards=$('cards'), status=$('status'), refresh=$('refresh');
 const dateFormat=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
 function shortDate(week){return dateFormat.format(new Date(week.iso+'T12:00:00Z'))}
@@ -26,9 +27,21 @@ function teamOptions(){
 function showPosition(){
   const el=$('league-position');
   if(!el)return;
-  const rank=Array.isArray(standings?.teams)?standings.teams.find(t=>t?.id===Number(selected)):null;
-  const valid=Number.isInteger(rank?.place)&&rank.place>=1&&rank.place<=12&&typeof standings?.date==='string';
-  el.hidden=!valid;el.textContent=valid?'League position: '+rank.place+' of 12 · Standings as of '+standings.date:'';
+  const list=Array.isArray(standings?.teams)?standings.teams:[];
+  const valid=list.length===12&&list.every(t=>Number.isInteger(t?.place)&&t.place>=1&&t.place<=12)&&typeof standings?.date==='string';
+  if(!valid){el.hidden=true;el.replaceChildren();return;}
+  const rank=list.find(t=>t.id===Number(selected));
+  const open=el.querySelector('details')?.open??false;
+  const sorted=[...list].sort((a,b)=>a.place-b.place);
+  const record=t=>Number.isFinite(t?.won)&&Number.isFinite(t?.lost)?t.won+'–'+t.lost:'';
+  const suffix=n=>n===1?'st':n===2?'nd':n===3?'rd':'th';
+  const ladder=rank?'<div class="position-ladder" aria-label="Rank '+rank.place+' of '+list.length+'">'+sorted.map(t=>'<span'+(t.id===rank.id?' class="current"':'')+' aria-hidden="true">'+t.place+'</span>').join('')+'</div>':'';
+  const rows=sorted.map(t=>'<li'+(rank&&t.id===rank.id?' class="selected-standing" aria-current="true"':'')+'><span class="standing-number">'+t.place+'</span><span class="standing-team">'+escape(t.name)+(record(t)?'<small>'+escape(record(t))+' W–L</small>':'')+'</span>'+(rank&&t.id===rank.id?'<span class="standing-you">Your selection</span>':'')+'</li>').join('');
+  el.innerHTML=rank
+    ? '<div class="position-main"><div class="position-rank"><strong>'+rank.place+'<sup>'+suffix(rank.place)+'</sup></strong><span>OF '+list.length+' TEAMS</span></div><div class="position-copy"><div class="position-eyebrow"><span class="position-dot"></span> Official league standing</div><h2>'+escape(rank.name)+'</h2><p>Standings as of <time datetime="'+escape(standings.iso??'')+'">'+escape(standings.date)+'</time></p>'+(record(rank)?'<div class="position-record"><span><b>'+rank.won+'</b> won</span><span><b>'+rank.lost+'</b> lost</span></div>':'')+'</div></div>'+ladder
+    : '<div class="position-all"><div class="position-eyebrow"><span class="position-dot"></span> Official league standings</div><h2>All '+list.length+' teams</h2><p>Standings as of '+escape(standings.date)+'</p></div>';
+  el.insertAdjacentHTML('beforeend','<details class="position-details"'+((open||!rank)?' open':'')+'><summary><span>Full league standings</span><span class="details-chevron" aria-hidden="true"></span></summary><ol class="standings-list">'+rows+'</ol></details>');
+  el.hidden=false;
 }
 function render(){
   showPosition();
@@ -72,29 +85,46 @@ function noSchedule(unavailable){
   cards.innerHTML='<div class="placeholder"><strong>'+(unavailable?'Schedule unavailable':'No upcoming assignments posted')+'</strong><p>'+(unavailable?'We couldn’t check the official source. No old lanes are shown.':'Check the official schedule for announcements.')+'</p></div>';
   $('matchups').innerHTML='<p class="empty">No verified matchups to show.</p>';
 }
-async function load(){
+async function load({manual=false}={}){
   if(refresh.disabled)return;
+  lastAttempt=Date.now();
   refresh.disabled=true;
-  setStatus('Checking the official schedule…');
+  if(manual||!loaded)setStatus('Checking the official schedule and standings…');
   try{
-    const res=await fetch('/api/schedule',{cache:'no-store',signal:AbortSignal.timeout(13000)});
+    const res=await fetch('/api/schedule'+(manual?'?refresh='+Date.now():''),{cache:'no-store',signal:AbortSignal.timeout(13000)});
     if(!res.ok)throw Error('Unavailable');
     const p=await res.json();
-    if(!Array.isArray(p.weeks))throw Error('Unexpected response');
+    if(!Array.isArray(p.weeks)||!Number.isFinite(Date.parse(p.checkedAt)))throw Error('Unexpected response');
     const previous=weeks[board]?.iso;
-    standings=p.standings??null;weeks=p.weeks;board=Math.max(0,weeks.findIndex(w=>w.iso===previous));checkedAt=p.checkedAt;
-    if(weeks.length){teamOptions();render();setStatus('Official schedule · checked '+new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York',timeZoneName:'short'}).format(new Date(checkedAt)));}
-    else{noSchedule(false);setStatus('No upcoming league dates were found.',false,true);}
+    const signature=JSON.stringify([p.weeks,p.standings??null]);
+    if(!loaded||signature!==lastPayload){
+      standings=p.standings??null;weeks=p.weeks;board=Math.max(0,weeks.findIndex(w=>w.iso===previous));
+      if(weeks.length){teamOptions();render();}
+      else noSchedule(false);
+    }
+    lastPayload=signature;
+    loaded=true;
+    checkedAt=p.checkedAt;
+    const checkTime=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit',timeZone:'America/New_York',timeZoneName:'short'}).format(new Date(checkedAt));
+    const freshness='Checked '+checkTime+' · auto-refresh every 30s';
+    setStatus(weeks.length?'Official source · '+freshness:'No upcoming league dates posted · '+freshness,false,!weeks.length);
   }catch{
-    noSchedule(true);setStatus('Could not check the latest assignments.',true,true);
+    lastPayload='';loaded=false;noSchedule(true);setStatus('Could not check the latest assignments and standings.',true,true);
   }finally{refresh.disabled=false;}
+}
+function maybeRefresh(){
+  if(document.visibilityState==='visible'&&Date.now()-lastAttempt>=15000)load();
 }
 team.addEventListener('change',()=>{
   selected=team.value;
   try{localStorage.setItem('lanez-team',selected)}catch{}
   const url=new URL(location.href);url.searchParams.set('team',selected);history.replaceState(null,'',url);render();
 });
-refresh.addEventListener('click',load);
+refresh.addEventListener('click',()=>load({manual:true}));
+setInterval(()=>{if(document.visibilityState==='visible')load();},REFRESH_INTERVAL);
+document.addEventListener('visibilitychange',maybeRefresh);
+window.addEventListener('focus',maybeRefresh);
+window.addEventListener('online',maybeRefresh);
 $('share').addEventListener('click',async()=>{
   if(!assignment(weeks[0],selected)&&!assignment(weeks[1],selected))return;
   const url=new URL(location.href);url.searchParams.set('team',selected);

@@ -20,10 +20,10 @@
 </header>
 <main class="frame" id="main">
   <section aria-labelledby="heading">
-    <div class="title-row"><div><div class="kicker"><span></span> League night</div><h1 id="heading">Find your lanes.</h1></div><button type="button" class="ghost refresh" id="refresh" aria-label="Refresh schedule" title="Refresh schedule"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2 6m2-12v6h-6"/></svg></button></div>
+    <div class="title-row"><div><div class="kicker"><span></span> League night</div><h1 id="heading">Find your lanes.</h1></div><button type="button" class="ghost refresh" id="refresh" aria-label="Refresh schedule and standings" title="Refresh schedule and standings"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2 6m2-12v6h-6"/></svg></button></div>
     <div class="picker"><label for="team">Your team</label><div class="picker-controls"><div class="select-wrap"><select id="team" disabled><option>Loading teams…</option></select></div><button type="button" class="ghost share" id="share" hidden>Share team</button></div></div>
+    <section id="league-position" class="position-panel" aria-label="Official league standings" hidden></section>
     <div id="cards" class="cards" aria-live="polite"><div class="placeholder">Checking the official schedule…</div></div>
-    <p id="league-position" class="status" aria-live="polite" hidden></p>
     <p id="status" class="status" role="status"></p>
   </section>
   <section class="board" aria-labelledby="board-title">
